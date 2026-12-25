@@ -139,3 +139,16 @@ test('safeFetch refuses a gzip bomb instead of inflating it', async () => {
     srv.close();
   }
 });
+
+test('getSource never asks the archive about localhost or private addresses, but still does for a public link that is blocked', async () => {
+  for (const url of ['http://127.0.0.1:8080/a', 'http://localhost/a', 'http://192.168.1.4/a', 'http://[::1]/a']) {
+    const calls = [];
+    const short = await getSource(url, { fetchImpl: async (u) => { calls.push(u); return { status: 200, type: 'text/html', body: Buffer.from('<p>Short page.</p>') }; } });
+    assert.deepEqual([calls, short.thin], [[url], true], url);
+    const dead = await getSource(url, { fetchImpl: async (u) => { calls.push(u); throw new Error('blocked_address'); } });
+    assert.deepEqual([calls, dead.error], [[url, url], 'blocked_address'], url);
+  }
+  const calls = [];
+  await getSource('https://dead.test/a', { fetchImpl: async (u) => { calls.push(u); throw new Error('blocked_address'); } });
+  assert.equal(calls.length, 2, 'a dead domain pointed at 127.0.0.1 can still have an archived copy');
+});
