@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { writeZip } from '../lib/docx.mjs';
 import { createEvidenceIndex } from '../lib/evidence.mjs';
+import { chmodSync } from 'node:fs';
 
 function docx(cards, heads = ['Pocket', '', 'Block']) {
   const p = (style, text) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
@@ -90,6 +91,44 @@ test('rescans only changed files, drops deleted ones, survives a restart, and ru
     await again.scan([f.a]);
     assert.equal(reads, 5, 'nothing changed since the saved index');
   } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('an idle index leaves memory; load() brings back the same results', async () => {
+  const f = await fixture();
+  try {
+    const ix = createEvidenceIndex({ file: f.file, idleMs: 60 });
+    await ix.scan([f.a]);
+    const before = ix.search('grid');
+    assert.equal(before.length, 4);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(ix.status().files, 0, 'unloaded');
+    await ix.load();
+    assert.deepEqual(ix.search('grid'), before);
+    assert.deepEqual(ix.lookup(before[1].path, before[1].ordinal).headings, ['Econ DA', 'AT: Grid']);
+    await new Promise((r) => setTimeout(r, 200));
+    let reads = 0;
+    const again = createEvidenceIndex({ file: f.file, idleMs: 60, onRead: () => reads++ });
+    await again.load();
+    await new Promise((r) => setTimeout(r, 200));
+    await again.scan([f.a]);
+    assert.equal(reads, 0, 'a scan after unloading reloads first instead of re-reading every file');
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('an index that could not be saved is never dropped from memory', async () => {
+  const f = await fixture();
+  try {
+    const ix = createEvidenceIndex({ file: f.file, idleMs: 40 });
+    await ix.scan([join(f.a, 'sub')]);
+    chmodSync(f.root, 0o500);
+    await assert.rejects(ix.scan([f.a]));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual([ix.status().folders, ix.status().files], [[f.a], 4]);
+    chmodSync(f.root, 0o700);
+    await ix.scan([f.a]);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(ix.status().files, 0, 'unloads once saved');
+  } finally { chmodSync(f.root, 0o700); await rm(f.root, { recursive: true, force: true }); }
 });
 
 test('symlinked folders are not followed; a missing folder just has no files', async () => {
