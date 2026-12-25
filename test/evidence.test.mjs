@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, utimes, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, utimes, rm, symlink, stat, readFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
@@ -126,4 +126,35 @@ test('a scan for different folders while one runs is queued, not dropped; concur
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
+});
+
+test('a rescan writes the index only when something changed, and retries a save that failed', async () => {
+  const f = await fixture();
+  try {
+    const ix = createEvidenceIndex({ file: f.file });
+    const saved = async () => (await stat(f.file)).ino; // each save renames a new file into place
+    await ix.scan([f.a]);
+    const first = await saved();
+    const before = ix.status().scannedAt;
+    await new Promise((r) => setTimeout(r, 5));
+    await ix.scan([f.a]);
+    assert.equal(await saved(), first, 'nothing changed: not written');
+    assert.ok(ix.status().scannedAt > before, 'still counts as a fresh scan');
+
+    await rm(join(f.a, 'sub', 'Copy of Grid.docx'));
+    await ix.scan([f.a]);
+    const second = await saved();
+    assert.notEqual(second, first, 'a deleted file is saved');
+    assert.equal(ix.search('grid')[0].copies, 1);
+
+    await ix.scan([f.a, join(f.root, 'nope')]);
+    assert.notEqual(await saved(), second, 'a new folder list is saved');
+
+    await writeFile(join(f.a, 'New.docx'), docx([['Brand new card', 'Lee 26']]));
+    await chmod(f.root, 0o500);
+    await assert.rejects(ix.scan([f.a]));
+    await chmod(f.root, 0o700);
+    await ix.scan([f.a]);
+    assert.match(await readFile(f.file, 'utf8'), /Brand new card/, 'saved by the next scan');
+  } finally { await chmod(f.root, 0o700); await rm(f.root, { recursive: true, force: true }); }
 });
