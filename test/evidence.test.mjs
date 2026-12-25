@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, utimes, rm, symlink } from 'node:fs/promises';
-import { chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { writeZip } from '../lib/docx.mjs';
 import { createEvidenceIndex } from '../lib/evidence.mjs';
+import { chmodSync } from 'node:fs';
 
 function docx(cards, heads = ['Pocket', '', 'Block']) {
   const p = (style, text) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
