@@ -443,6 +443,7 @@ const routes = {
       if (!list.includes(dir)) list.push(dir);
     }
     if (!list.length) throw new Error('no_folder');
+    await evidence.load();
     rescan(list);
     return { ok: true, ...evidence.status() };
   },
@@ -457,6 +458,7 @@ const routes = {
     return { ok: true, results: evidence.search(query, Math.min(Number(limit) || 50, 200)), ...evidence.status() };
   },
   '/evidence/open': async ({ path, ordinal }) => {
+    await evidence.load();
     const card = evidence.lookup(path, ordinal);
     if (!card) throw new Error('not_indexed');
     const how = await openSafely(card.path);
@@ -464,6 +466,7 @@ const routes = {
     return { ok: true, name: card.file, ...how, quote: card.quote, approxPos: card.approxPos };
   },
   '/evidence/card': async ({ path, ordinal }) => {
+    await evidence.load();
     const card = evidence.lookup(path, ordinal);
     if (!card) throw new Error('not_indexed');
     let bytes;

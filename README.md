@@ -223,7 +223,8 @@ CardMirror still reads it as emphasis.
   saves just that card, formatting kept, to `~/Downloads/Cards/` and opens it, ready to copy into a speech doc.
 
 The helper indexes in the background (about 13 s for 2,500 files the first time; later only changed files are read)
-and search works while it runs. The index lives in `~/Library/Application Support/debate-uploader/evidence-index.json`.
+and search works while it runs. The index lives in `~/Library/Application Support/debate-uploader/evidence-index.json`
+and leaves the helper's memory after 10 minutes without a search; the next search reads it back.
 Tags are paragraphs in a Heading 4 style (including custom styles based on it). Tags typed as bold Normal text
 aren't found.
 
